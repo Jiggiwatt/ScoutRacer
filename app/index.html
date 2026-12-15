@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScoutRacer — Buggy Racing Timer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top App Bar -->
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">🏁</div>
+        <div>
+          <h1 class="brand-title">ScoutRacer</h1>
+          <div class="brand-subtitle" id="headerEventName">Scout Buggy Race · BestTrack "The Champ"</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Main sections">
+        <button class="nav-tab active" data-tab="race" role="tab" aria-selected="true">Race Control</button>
+        <button class="nav-tab" data-tab="results" role="tab" aria-selected="false">
+          Results &amp; Standings
+          <span class="badge-count" id="navRaceCount">0</span>
+        </button>
+        <button class="nav-tab" data-tab="settings" role="tab" aria-selected="false">Settings</button>
+      </nav>
+
+      <div class="connection-controls">
+        <div class="status-pill disconnected" id="timerStatusPill" title="Timer connection status">
+          <span class="status-dot"></span>
+          <span id="timerStatusText">Timer Disconnected</span>
+        </div>
+        <button class="btn btn-primary btn-sm" id="btnConnectTimer">Connect Timer</button>
+        <button class="btn btn-outline btn-sm" id="btnSimulatorToggle" title="Practice or test without physical track hardware">Simulator</button>
+        <button class="btn btn-amber btn-sm" id="btnOpenScoreboard" title="Open the Audience Scoreboard in a separate window for a TV or projector">📺 Scoreboard</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notifications -->
+  <div class="toast-container no-print" id="toastContainer" aria-live="polite"></div>
+
+  <!-- Electronic Countdown Overlay -->
+  <div class="countdown-overlay hidden no-print" id="countdownOverlay" aria-live="assertive">
+    <div class="countdown-card">
+      <div class="countdown-label">Releasing Start Gate</div>
+      <div class="countdown-number" id="countdownNumber">3</div>
+      <button class="btn btn-danger" id="btnAbortCountdown">Cancel Release</button>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="container">
+    <!-- Offline / Browser Support Notices -->
+    <div class="banner banner-warning hidden no-print" id="webSerialWarning">
+      <strong>Browser Note:</strong> Direct USB/COM port access requires <strong>Microsoft Edge</strong> or <strong>Google Chrome</strong>. You can still test everything in <strong>Simulator Mode</strong>.
+    </div>
+    <div class="banner banner-info hidden no-print" id="standaloneNotice">
+      <strong>Standalone Mode:</strong> Local file server not detected. Results are saved in browser storage and can be downloaded as CSV. For automatic disk saving and file browsing, launch using <code>Start-ScoutRacer.bat</code>.
+    </div>
+
+    <!-- ===================================================== -->
+    <!-- TAB 1: RACE CONTROL                                   -->
+    <!-- ===================================================== -->
+    <section class="tab-panel active" id="tab-race" role="tabpanel">
+      <!-- Quick Connection Onboarding Banner (shown when disconnected) -->
+      <div class="connect-hero no-print" id="connectHero">
+        <div class="connect-hero-text">
+          <h2>Connect your BestTrack "The Champ" Timer to get started</h2>
+          <p>Plug in your USB-to-Serial cable and click <strong>Connect Timer</strong> to pick your COM port — or try <strong>Simulator Mode</strong> to practice without the track plugged in.</p>
+        </div>
+        <div class="connect-hero-actions">
+          <button class="btn btn-primary btn-lg" id="btnHeroConnect">Connect BestTrack Timer</button>
+          <button class="btn btn-secondary btn-lg" id="btnHeroSimulator">Try Simulator Mode</button>
+        </div>
+      </div>
+
+      <!-- Step 1: Racer Lineup -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <span class="step-tag">Step 1</span>
+            <h2 class="card-title">Line Up Racers (1 to 4 Tracks)</h2>
+          </div>
+          <div class="card-actions no-print">
+            <span class="helper-pill" id="activeCountPill">0 of 4 tracks active</span>
+            <button class="btn btn-ghost btn-sm" id="btnRotateLanes" title="Move each racer over by one track for the next heat">Rotate Tracks</button>
+            <button class="btn btn-ghost btn-sm" id="btnClearLanes">Clear Names</button>
+          </div>
+        </div>
+        <p class="card-subtitle">Enter the racer's name for each occupied track. Leave unused tracks blank.</p>
+
+        <div class="tracks-grid" id="tracksGrid">
+          <!-- Track 1 -->
+          <div class="track-card track-1" data-track="1">
+            <div class="track-card-top">
+              <span class="track-badge">Track 1</span>
+              <span class="track-state" id="trackState1">Empty</span>
+            </div>
+            <label class="sr-only" for="racerInput1">Track 1 Racer Name</label>
+            <input
+              type="text"
+              id="racerInput1"
+              class="track-input"
+              data-track="1"
+              placeholder="Racer name (optional)"
+              autocomplete="off"
+              list="knownRacersList"
+            />
+          </div>
+
+          <!-- Track 2 -->
+          <div class="track-card track-2" data-track="2">
+            <div class="track-card-top">
+              <span class="track-badge">Track 2</span>
+              <span class="track-state" id="trackState2">Empty</span>
+            </div>
+            <label class="sr-only" for="racerInput2">Track 2 Racer Name</label>
+            <input
+              type="text"
+              id="racerInput2"
+              class="track-input"
+              data-track="2"
+              placeholder="Racer name (optional)"
+              autocomplete="off"
+              list="knownRacersList"
+            />
+          </div>
+
+          <!-- Track 3 -->
+          <div class="track-card track-3" data-track="3">
+            <div class="track-card-top">
+              <span class="track-badge">Track 3</span>
+              <span class="track-state" id="trackState3">Empty</span>
+            </div>
+            <label class="sr-only" for="racerInput3">Track 3 Racer Name</label>
+            <input
+              type="text"
+              id="racerInput3"
+              class="track-input"
+              data-track="3"
+              placeholder="Racer name (optional)"
+              autocomplete="off"
+              list="knownRacersList"
+            />
+          </div>
+
+          <!-- Track 4 -->
+          <div class="track-card track-4" data-track="4">
+            <div class="track-card-top">
+              <span class="track-badge">Track 4</span>
+              <span class="track-state" id="trackState4">Empty</span>
+            </div>
+            <label class="sr-only" for="racerInput4">Track 4 Racer Name</label>
+            <input
+              type="text"
+              id="racerInput4"
+              class="track-input"
+              data-track="4"
+              placeholder="Racer name (optional)"
+              autocomplete="off"
+              list="knownRacersList"
+            />
+          </div>
+        </div>
+        <datalist id="knownRacersList"></datalist>
+      </div>
+
+      <!-- Step 2: Race Control & Start Gate -->
+      <div class="card race-control-card" id="raceControlCard">
+        <div class="card-header">
+          <div>
+            <span class="step-tag">Step 2</span>
+            <h2 class="card-title">Start Race</h2>
+          </div>
+          <div class="race-meta-pills">
+            <span class="meta-pill" id="nextRaceNumberPill">Heat #1</span>
+            <span class="meta-pill" id="gateModePill">Gate Mode: Manual</span>
+            <span class="meta-pill hidden" id="gateSwitchPill">Start Gate: Unknown</span>
+          </div>
+        </div>
+
+        <div class="race-status-banner state-idle" id="raceStatusBanner">
+          <div class="race-status-icon" id="raceStatusIcon">🚦</div>
+          <div class="race-status-body">
+            <div class="race-status-headline" id="raceStatusHeadline">Ready to Line Up</div>
+            <div class="race-status-detail" id="raceStatusDetail">Enter 1 to 4 racer names above, then click Start Race.</div>
+          </div>
+        </div>
+
+        <div class="race-action-row no-print">
+          <!-- Primary Start / Arm Button -->
+          <button class="btn btn-success btn-xl" id="btnStartRace" disabled>
+            Arm Timer &amp; Start Race
+          </button>
+
+          <!-- Electronic Gate Release Trigger (visible when Electronic Mode + Armed) -->
+          <button class="btn btn-amber btn-xl hidden" id="btnReleaseGate">
+            ⚡ Release Start Gate
+          </button>
+
+          <!-- Simulator Gate Drop Button (visible in Simulator Mode when Manual + Armed) -->
+          <button class="btn btn-primary btn-xl hidden" id="btnSimulateDrop">
+            Simulate Gate Drop
+          </button>
+
+          <!-- In-Race Controls -->
+          <button class="btn btn-outline btn-lg hidden" id="btnForceFinish" title="Send 'ra' to BestTrack timer to capture finished cars if a buggy stalled">
+            Force Finish (DNF)
+          </button>
+          <button class="btn btn-danger-outline btn-lg hidden" id="btnCancelRace">
+            Cancel / Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 3: Live Results Display -->
+      <div class="card results-stage-card" id="currentResultsCard">
+        <div class="card-header">
+          <div>
+            <span class="step-tag">Step 3</span>
+            <h2 class="card-title" id="currentResultsTitle">Race Results</h2>
+          </div>
+          <div class="card-actions no-print">
+            <span class="save-badge hidden" id="lastSaveBadge">Saved to CSV</span>
+            <button class="btn btn-danger-outline btn-sm hidden" id="btnDiscardLastHeat">Discard Heat</button>
+            <button class="btn btn-primary btn-sm hidden" id="btnPrepareNextHeat">Ready Next Heat</button>
+          </div>
+        </div>
+
+        <div id="currentResultsEmpty" class="empty-state">
+          <div class="empty-icon">🏆</div>
+          <p>Finish positions and times will appear here automatically as soon as the buggies cross the finish line.</p>
+        </div>
+
+        <div id="currentResultsTableWrap" class="hidden">
+          <table class="results-table podium-table">
+            <thead>
+              <tr>
+                <th class="col-place">Position</th>
+                <th class="col-name">Racer Name</th>
+                <th class="col-track">Track</th>
+                <th class="col-time">Time</th>
+                <th class="col-diff">Behind 1st</th>
+              </tr>
+            </thead>
+            <tbody id="currentResultsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 2: RESULTS & STANDINGS                            -->
+    <!-- ===================================================== -->
+    <section class="tab-panel" id="tab-results" role="tabpanel">
+      <!-- Summary KPI Strip -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Races Recorded</div>
+          <div class="kpi-value" id="kpiTotalRaces">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Runs</div>
+          <div class="kpi-value" id="kpiTotalRuns">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Fastest Time Today</div>
+          <div class="kpi-value" id="kpiFastestTime">—</div>
+          <div class="kpi-sub" id="kpiFastestRacer">No finished races yet</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Current Race File</div>
+          <div class="kpi-file" id="kpiCurrentFileName">current_race_results.csv</div>
+          <div class="kpi-sub" id="kpiCurrentFilePath"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="results-toolbar no-print">
+          <div class="segmented-control" role="tablist">
+            <button class="seg-btn active" data-subview="heats">Race History</button>
+            <button class="seg-btn" data-subview="standings">Fastest Times Leaderboard</button>
+          </div>
+
+          <div class="toolbar-right">
+            <input type="search" id="resultsSearchInput" class="search-input" placeholder="Search racer name..." />
+            <button class="btn btn-outline btn-sm" id="btnPrintResults">Print</button>
+            <button class="btn btn-primary btn-sm" id="btnDownloadCsv">Download CSV</button>
+            <button class="btn btn-ghost btn-sm" id="btnOpenResultsFolder">Open Folder</button>
+          </div>
+        </div>
+
+        <!-- Print Header (only visible when printing) -->
+        <div class="print-only print-header">
+          <h2 id="printEventTitle">Scout Buggy Race — Official Results</h2>
+          <p id="printMetaLine"></p>
+        </div>
+
+        <!-- Sub-view A: Race History -->
+        <div id="subview-heats">
+          <div id="historyEmpty" class="empty-state">
+            <div class="empty-icon">📋</div>
+            <p>No races have been recorded in the current race file yet.</p>
+          </div>
+          <div id="heatsList" class="heats-list"></div>
+        </div>
+
+        <!-- Sub-view B: Standings / Leaderboard -->
+        <div id="subview-standings" class="hidden">
+          <div id="standingsEmpty" class="empty-state">
+            <div class="empty-icon">⏱️</div>
+            <p>Complete a race to see the fastest times leaderboard.</p>
+          </div>
+          <div id="standingsTableWrap" class="hidden">
+            <table class="results-table">
+              <thead>
+                <tr>
+                  <th class="col-place">Rank</th>
+                  <th>Racer Name</th>
+                  <th class="col-num">Best Time</th>
+                  <th class="col-num">Avg Time</th>
+                  <th class="col-num">Wins</th>
+                  <th class="col-num">Races</th>
+                </tr>
+              </thead>
+              <tbody id="standingsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 3: SETTINGS & DIAGNOSTICS                         -->
+    <!-- ===================================================== -->
+    <section class="tab-panel" id="tab-settings" role="tabpanel">
+      <form id="settingsForm" class="settings-stack">
+        <!-- 1. Event & CSV File Locations -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">CSV Result Files &amp; Event Info</h2>
+              <p class="card-subtitle">Choose where ScoutRacer saves today's results and configure your historical results file for future features.</p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="settingEventName">Event Name</label>
+            <input type="text" id="settingEventName" class="form-input" placeholder="e.g., 2026 Regional Scout Buggy Race" />
+            <span class="form-hint">Saved in each CSV row and shown on printed score sheets.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="settingCurrentRaceFile">Current Race File (.csv)</label>
+            <div class="file-picker-row">
+              <input type="text" id="settingCurrentRaceFile" class="form-input mono" />
+              <button type="button" class="btn btn-secondary" id="btnBrowseCurrentFile">Browse…</button>
+              <button type="button" class="btn btn-ghost" id="btnOpenCurrentFolder">Open Folder</button>
+            </div>
+            <span class="form-hint" id="currentFileStatusHint">Every finished heat is saved automatically to this file. Picking another file loads its races immediately.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="settingHistoricalFile">
+              Historical Results File (.csv)
+              <span class="future-badge">Future Functionality</span>
+            </label>
+            <div class="file-picker-row">
+              <input type="text" id="settingHistoricalFile" class="form-input mono" />
+              <button type="button" class="btn btn-secondary" id="btnBrowseHistoricalFile">Browse…</button>
+              <button type="button" class="btn btn-ghost" id="btnOpenHistoricalFolder">Open Folder</button>
+            </div>
+            <span class="form-hint" id="historicalFileStatusHint">Reserved for future historical records, multi-event archiving, and all-time track record comparisons.</span>
+          </div>
+        </div>
+
+        <!-- 2. Start Gate Release Framework -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Start Gate Release Mode</h2>
+              <p class="card-subtitle">ScoutRacer includes the framework for both manual and electronic start gates. Switch at any time.</p>
+            </div>
+          </div>
+
+          <div class="mode-cards">
+            <label class="mode-card" id="modeCardManual">
+              <input type="radio" name="gateMode" value="manual" id="gateModeManual" />
+              <div class="mode-card-body">
+                <div class="mode-card-title">🖐️ Manual Gate Release</div>
+                <p>Click <strong>Arm Timer &amp; Start Race</strong>, then a volunteer releases the start gate by hand. The Champ senses the gate switch opening and captures all times.</p>
+              </div>
+            </label>
+
+            <label class="mode-card" id="modeCardElectronic">
+              <input type="radio" name="gateMode" value="electronic" id="gateModeElectronic" />
+              <div class="mode-card-body">
+                <div class="mode-card-title">⚡ Electronic / Remote Gate Release</div>
+                <p>Click <strong>Arm Timer</strong>, then trigger the start gate solenoid from the computer using a timed serial pulse (DTR/RTS) or ASCII command.</p>
+              </div>
+            </label>
+          </div>
+
+          <!-- Electronic Gate Configuration Panel -->
+          <div class="subpanel" id="electronicSettingsPanel">
+            <h3 class="subpanel-title">Electronic Gate Trigger Settings</h3>
+            <div class="safety-note">
+              <strong>Hardware Safety Protection:</strong> Serial solenoid pulses are strictly time-limited (max 1000 ms) and automatically return to LOW immediately after firing so your solenoid cannot overheat. Always unplug solenoids before running BestTrack's legacy setup utilities.
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label" for="settingElectronicTrigger">Trigger Signal Method</label>
+                <select id="settingElectronicTrigger" class="form-input">
+                  <option value="dtr">Serial DTR Pin Pulse (Pin 4 — Common Solenoid Gate)</option>
+                  <option value="rts">Serial RTS Pin Pulse (Pin 7 — Alternate Solenoid Gate)</option>
+                  <option value="ascii">Custom Serial ASCII Command</option>
+                </select>
+              </div>
+
+              <div class="form-group" id="pulseDurationGroup">
+                <label class="form-label" for="settingElectronicPulseMs">Solenoid Pulse Duration (ms)</label>
+                <input type="number" id="settingElectronicPulseMs" class="form-input" min="50" max="1000" step="50" value="300" />
+                <span class="form-hint">Typical solenoid release pulse: 200–400 ms (capped safely at 1000 ms).</span>
+              </div>
+
+              <div class="form-group hidden" id="asciiCommandGroup">
+                <label class="form-label" for="settingElectronicCommand">Release Command String</label>
+                <input type="text" id="settingElectronicCommand" class="form-input mono" placeholder="e.g., S" />
+                <span class="form-hint">Sent with a carriage return (&lt;CR&gt;) to release the gate.</span>
+              </div>
+            </div>
+
+            <div class="form-row-check">
+              <label class="checkbox-label">
+                <input type="checkbox" id="settingElectronicCountdown" />
+                <span>Show 3 – 2 – 1 – GO! countdown before firing electronic gate</span>
+              </label>
+            </div>
+
+            <div class="electronic-tools-row">
+              <div class="gate-port-box">
+                <span class="gate-port-label">Optional Dedicated Gate COM Port:</span>
+                <span class="meta-pill" id="dedicatedGatePortStatus">Using Timer Port</span>
+                <button type="button" class="btn btn-outline btn-sm" id="btnConnectGatePort">Connect Separate Gate Port</button>
+              </div>
+              <button type="button" class="btn btn-amber btn-sm" id="btnTestGateRelease">Test Electronic Trigger</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. BestTrack "The Champ" Timer Settings -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">BestTrack "The Champ" Timer Settings</h2>
+              <p class="card-subtitle">Default values match BestTrack's factory RS-232 serial specification (9600 baud, 8N1).</p>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="settingBaudRate">Serial Baud Rate</label>
+              <select id="settingBaudRate" class="form-input">
+                <option value="9600">9600 bps (BestTrack Default)</option>
+                <option value="19200">19200 bps</option>
+                <option value="38400">38400 bps</option>
+                <option value="4800">4800 bps</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="settingDecimalPlaces">Display Precision</label>
+              <select id="settingDecimalPlaces" class="form-input">
+                <option value="3">3 decimal places (e.g., 2.841 s)</option>
+                <option value="4">4 decimal places (e.g., 2.8415 s — Recommended)</option>
+                <option value="5">5 decimal places (e.g., 2.84150 s)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row-check">
+            <label class="checkbox-label">
+              <input type="checkbox" id="settingAutoMask" />
+              <span>Automatically mask empty tracks (<code>om1</code>–<code>om4</code>) so heats with 1–3 buggies finish immediately</span>
+            </label>
+          </div>
+          <div class="form-row-check">
+            <label class="checkbox-label">
+              <input type="checkbox" id="settingPollGate" />
+              <span>Monitor start gate switch (<code>rs</code>) to automatically detect when the manual gate drops</span>
+            </label>
+          </div>
+
+          <div class="settings-save-bar">
+            <button type="submit" class="btn btn-primary btn-lg" id="btnSaveSettings">Save Settings</button>
+            <span class="form-hint" id="settingsSavedNotice"></span>
+          </div>
+        </div>
+      </form>
+
+      <!-- 4. Serial Diagnostics & Raw Terminal -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Timer Diagnostics &amp; Serial Monitor</h2>
+            <p class="card-subtitle">Helpful for your first track test: inspect exact commands sent to and received from BestTrack "The Champ".</p>
+          </div>
+          <div class="card-actions">
+            <button class="btn btn-ghost btn-sm" id="btnClearLog">Clear Log</button>
+          </div>
+        </div>
+
+        <div class="diag-quick-btns">
+          <button class="btn btn-outline btn-sm" data-diag-cmd="v">Query Version (<code>v</code>)</button>
+          <button class="btn btn-outline btn-sm" data-diag-cmd="rs">Check Gate Switch (<code>rs</code>)</button>
+          <button class="btn btn-outline btn-sm" data-diag-cmd="r">Reset Timer (<code>r</code>)</button>
+          <button class="btn btn-outline btn-sm" data-diag-cmd="om0">Unmask All Lanes (<code>om0</code>)</button>
+          <button class="btn btn-outline btn-sm" data-diag-cmd="ra">Force Results (<code>ra</code>)</button>
+        </div>
+
+        <div class="diag-custom-row">
+          <input type="text" id="diagCustomInput" class="form-input mono" placeholder="Type raw command (e.g. on, od, ol)..." />
+          <button class="btn btn-secondary" id="btnDiagSend">Send</button>
+        </div>
+
+        <div class="serial-log mono" id="serialLog" aria-live="polite">
+          <div class="log-entry log-sys">Ready. Connect BestTrack "The Champ" or enable Simulator Mode to view live serial traffic.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Scripts -->
+  <script src="js/champ-protocol.js"></script>
+  <script src="js/gate-controller.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

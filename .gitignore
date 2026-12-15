@@ -1,0 +1,10 @@
+# Local user settings (contains machine-specific CSV paths)
+config/settings.json
+
+# Race data CSV files (keep Scout names & times private on this PC)
+data/*.csv
+
+# Windows / OS files
+Thumbs.db
+desktop.ini
+.DS_Store

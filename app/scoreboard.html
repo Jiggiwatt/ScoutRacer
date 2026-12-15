@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScoutRacer — Audience Scoreboard</title>
+  <link rel="stylesheet" href="scoreboard.css" />
+</head>
+<body>
+  <!-- Stadium Top Header -->
+  <header class="sb-header">
+    <div class="sb-brand">
+      <div class="sb-emblem" aria-hidden="true">🏁</div>
+      <div>
+        <h1 class="sb-event-title" id="sbEventTitle">Scout Buggy Race</h1>
+        <div class="sb-event-meta">
+          <span id="sbHeatTag">Heat #1</span>
+          <span class="sb-sep">·</span>
+          <span id="sbTotalHeatsTag">0 Heats Recorded</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sb-header-right">
+      <div class="sb-phase-pill phase-idle" id="sbPhasePill">
+        <span class="sb-phase-dot"></span>
+        <span id="sbPhaseText">Standby</span>
+      </div>
+
+      <div class="sb-mode-switch" role="tablist" aria-label="Scoreboard view">
+        <button class="sb-mode-btn active" data-view="auto" role="tab" aria-selected="true">Live Race</button>
+        <button class="sb-mode-btn" data-view="leaderboard" role="tab" aria-selected="false">Leaderboard</button>
+        <button class="sb-mode-btn" data-view="recent" role="tab" aria-selected="false">Recent Heats</button>
+      </div>
+
+      <button class="sb-fullscreen-btn" id="btnFullscreen" title="Toggle Fullscreen (F11)">⛶ Fullscreen</button>
+    </div>
+  </header>
+
+  <!-- Electronic Gate Countdown Full-Screen Overlay -->
+  <div class="sb-countdown-overlay hidden" id="sbCountdownOverlay" aria-live="assertive">
+    <div class="sb-countdown-box">
+      <div class="sb-countdown-label">Start Gate Releasing</div>
+      <div class="sb-countdown-value" id="sbCountdownValue">3</div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="sb-main">
+    <!-- ===================================================== -->
+    <!-- VIEW 1: LIVE AUTO DISPLAY (Main Stage + Side Rail)    -->
+    <!-- ===================================================== -->
+    <section class="sb-live-layout" id="view-auto">
+      <!-- Primary Stage -->
+      <div class="sb-stage-card" id="sbStageCard">
+        <div class="sb-stage-banner state-idle" id="sbStageBanner">
+          <div class="sb-stage-banner-left">
+            <div class="sb-stage-kicker" id="sbStageKicker">SCOUT BUGGY RACING</div>
+            <div class="sb-stage-headline" id="sbStageHeadline">Welcome Racers!</div>
+          </div>
+          <div class="sb-stopwatch hidden" id="sbStopwatch">0.00 s</div>
+        </div>
+
+        <!-- Stage Body A: Welcome / Standby -->
+        <div class="sb-stage-body" id="stageStandby">
+          <div class="sb-welcome-box">
+            <div class="sb-welcome-icon">🏎️</div>
+            <h2>Ready for the Next Heat</h2>
+            <p>Racers will appear on the big screen as soon as the race operator lines up Tracks 1–4.</p>
+          </div>
+        </div>
+
+        <!-- Stage Body B: Lineup / Armed / Racing (4 Color-Coded Lanes) -->
+        <div class="sb-stage-body hidden" id="stageLineup">
+          <div class="sb-lanes-list" id="sbLanesList"></div>
+        </div>
+
+        <!-- Stage Body C: Official Heat Podium Results -->
+        <div class="sb-stage-body hidden" id="stagePodium">
+          <div class="sb-podium-list" id="sbPodiumList"></div>
+        </div>
+      </div>
+
+      <!-- Right Side Rail: Fastest Time Spotlight + Top Leaderboard -->
+      <aside class="sb-sidebar">
+        <!-- Fastest Time of the Day Spotlight -->
+        <div class="sb-spotlight-card">
+          <div class="sb-spotlight-label">🏆 Fastest Time Today</div>
+          <div class="sb-spotlight-time" id="sbFastestTime">—</div>
+          <div class="sb-spotlight-racer" id="sbFastestRacer">Waiting for first heat</div>
+        </div>
+
+        <!-- Compact Live Leaderboard -->
+        <div class="sb-side-card">
+          <div class="sb-side-header">
+            <h2>Top Racers</h2>
+            <span class="sb-side-sub">By Fastest Time</span>
+          </div>
+          <div id="sbSideLeaderboardEmpty" class="sb-side-empty">
+            Standings will appear after Heat #1 finishes.
+          </div>
+          <ol class="sb-mini-board hidden" id="sbSideLeaderboard"></ol>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- VIEW 2: FULL-SCREEN LEADERBOARD                       -->
+    <!-- ===================================================== -->
+    <section class="sb-full-card hidden" id="view-leaderboard">
+      <div class="sb-full-header">
+        <div>
+          <h2>Fastest Times Leaderboard</h2>
+          <p class="sb-full-sub" id="sbFullBoardSub">Ranked by fastest single run</p>
+        </div>
+      </div>
+
+      <div id="sbFullBoardEmpty" class="sb-welcome-box">
+        <div class="sb-welcome-icon">⏱️</div>
+        <h2>No Finished Races Yet</h2>
+        <p>Complete a heat to populate the leaderboard.</p>
+      </div>
+
+      <div id="sbFullBoardWrap" class="hidden">
+        <table class="sb-table">
+          <thead>
+            <tr>
+              <th class="col-rank">Rank</th>
+              <th>Racer Name</th>
+              <th class="col-num">Best Time</th>
+              <th class="col-num">Avg Time</th>
+              <th class="col-num">Wins</th>
+              <th class="col-num">Races</th>
+            </tr>
+          </thead>
+          <tbody id="sbFullBoardBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- VIEW 3: FULL-SCREEN RECENT HEATS                      -->
+    <!-- ===================================================== -->
+    <section class="sb-full-card hidden" id="view-recent">
+      <div class="sb-full-header">
+        <div>
+          <h2>Recent Heat Results</h2>
+          <p class="sb-full-sub">Most recent heats shown first</p>
+        </div>
+      </div>
+
+      <div id="sbRecentEmpty" class="sb-welcome-box">
+        <div class="sb-welcome-icon">📋</div>
+        <h2>No Heats Recorded Yet</h2>
+        <p>Completed heats will appear here automatically.</p>
+      </div>
+
+      <div class="sb-recent-grid hidden" id="sbRecentGrid"></div>
+    </section>
+  </main>
+
+  <script src="js/storage.js"></script>
+  <script src="js/scoreboard.js"></script>
+</body>
+</html>
