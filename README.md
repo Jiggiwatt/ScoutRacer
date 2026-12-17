@@ -62,16 +62,27 @@ Before race day, do a quick 5-minute check with the physical BestTrack timer:
 
 ---
 
+## Updating ScoutRacer on Any Race PC
+
+* **Double-click `Update-ScoutRacer.bat`** while connected to the internet.
+  - Automatically downloads the latest version from GitHub (**no Git install or GitHub login required** when the repo is Public; uses `git pull` automatically if the folder is a Git clone).
+  - Never overwrites your saved race CSV files (`data\`) or local settings (`config\`).
+  - If ScoutRacer was already open in Edge/Chrome, press **Ctrl+F5** in the browser tab after updating.
+
+---
+
 ## Folder Layout
 
 ```text
 ScoutRacer/
 ├── Start-ScoutRacer.bat         # Double-click this to launch ScoutRacer
+├── Update-ScoutRacer.bat        # Double-click this to pull the latest version from GitHub
 ├── server.ps1                   # Built-in Windows local web & CSV file server
+├── update.ps1                   # Zero-install PowerShell updater script
 ├── config/
 │   └── settings.json            # Saved app settings & chosen CSV file paths
 ├── data/
 │   ├── current_race_results.csv # Default Current Race File
 │   └── historical_results.csv   # Default Historical Results File (for future use)
-└── app/                         # Web interface & BestTrack "The Champ" driver
+└── app/                         # Web interface, Scoreboard & BestTrack "The Champ" driver
 ```
