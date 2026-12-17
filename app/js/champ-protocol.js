@@ -23,12 +23,15 @@
 
   /**
    * Parse a single raw line from BestTrack "The Champ" / SmartLine into lane results.
-   * Supports letter lanes (A=, B=, a=, b=), numeric lanes (1=, 2=), and optional place symbols (! " # $ 1-8 a-h * _ c).
+   * Supports letter lanes (A=, B=, a=, b=), numeric lanes (1=, 2=), and all place suffixes:
+   *   - Letters: a/A=1st, b/B=2nd, c/C=3rd, d/D=4th ... h/H=8th
+   *   - Symbols: !=1st, "=2nd, #=3rd, $=4th ... (=8th
+   *   - Digits:  1..8
    *
    * Example inputs:
+   *   "1=4.5383d 2=2.9203c 3=1.4607b 4=0.0000a"
    *   "A=2.8415! B=2.9102\" C=3.1040# D=3.4122$"
-   *   "1=2.8415! 2=2.9102\" 3=0.0000"
-   *   "A=0.851c B=1.023_ C=1.145_ D=1.204_"
+   *   "1=2.8415a 2=2.9102b 3=0.0000 4=9.9999"
    *
    * @param {string} rawLine
    * @returns {Array<{lane: number, time: number|null, rawTime: string, placeHint: number|null, dnf: boolean}>|null}
@@ -38,7 +41,7 @@
     const trimmed = rawLine.trim();
     if (!trimmed.includes('=')) return null;
 
-    // Match tokens like A=2.8415!, 1=3.012", b=2.991c, C=0.0000
+    // Match tokens like 1=4.5383d, 4=0.0000a, A=2.8415!, 2=2.9102"
     const tokenRegex = /([A-Ha-h1-8])\s*=\s*(\d+\.\d+|\d+)([^\s,]*)/g;
     const entries = [];
     let match;
@@ -60,27 +63,40 @@
       if (!laneNum) continue;
 
       const parsedTime = parseFloat(timeStr);
-      // Treat 0.000 or >= 9.999 as DNF / masked / no finish
-      const isDnf = Number.isNaN(parsedTime) || parsedTime <= 0 || parsedTime >= 9.999;
 
-      // Optional place hint from standard SmartLine/Champ suffix characters (! " # $ % & ' ()
+      // Parse placement suffix BEFORE DNF check:
+      // In relative / no-start-switch mode, The Champ reports 1st place as "0.0000a" (or "0.0000!").
+      // A true DNF/masked lane has no place character (e.g. "0.0000" or "9.9999").
       let placeHint = null;
-      if (!isDnf && suffix.length > 0) {
+      if (suffix.length > 0) {
         const ch = suffix[0];
         const code = ch.charCodeAt(0);
         if (code >= 33 && code <= 40) {
           // '!' (33) -> 1st, '"' (34) -> 2nd, '#' (35) -> 3rd, '$' (36) -> 4th...
           placeHint = code - 32;
+        } else if (ch >= 'a' && ch <= 'h') {
+          // 'a' -> 1st, 'b' -> 2nd, 'c' -> 3rd, 'd' -> 4th...
+          placeHint = LANE_LETTERS_LOWER.indexOf(ch) + 1;
+        } else if (ch >= 'A' && ch <= 'H') {
+          placeHint = LANE_LETTERS_UPPER.indexOf(ch) + 1;
         } else if (ch >= '1' && ch <= '8') {
           placeHint = parseInt(ch, 10);
         }
       }
 
+      // Treat NaN or >= 9.999 as DNF.
+      // Treat 0.0000 as DNF ONLY if there is NO valid finish place indicator (e.g. "0.0000a" is valid 1st place).
+      const isDnf =
+        Number.isNaN(parsedTime) ||
+        parsedTime < 0 ||
+        parsedTime >= 9.999 ||
+        (parsedTime === 0 && placeHint === null);
+
       entries.push({
         lane: laneNum,
         time: isDnf ? null : parsedTime,
         rawTime: timeStr,
-        placeHint,
+        placeHint: isDnf ? null : placeHint,
         dnf: isDnf
       });
     }
@@ -91,11 +107,11 @@
 
   /**
    * Combine parsed timer entries with the active racer lineup (tracks 1..4),
-   * sort finishers by time, assign 1st/2nd/3rd/4th places (with tie handling),
-   * and mark any active racer who didn't finish as DNF.
+   * sort finishers by time (breaking ties with timer placeHint if present),
+   * assign 1st/2nd/3rd/4th places, and mark any active racer who didn't finish as DNF.
    *
    * @param {Array<{track: number, name: string}>} activeLineup
-   * @param {Array<{lane: number, time: number|null, dnf: boolean}>} parsedEntries
+   * @param {Array<{lane: number, time: number|null, placeHint?: number|null, dnf: boolean}>} parsedEntries
    * @returns {Array<{track: number, name: string, time: number|null, place: number|null, status: string}>}
    */
   function buildRankedResults(activeLineup, parsedEntries) {
@@ -111,17 +127,24 @@
         track: racer.track,
         name: racer.name,
         time: finished ? hit.time : null,
+        placeHint: finished && hit.placeHint ? hit.placeHint : null,
         place: null,
         status: finished ? 'Finished' : 'DNF'
       };
     });
 
-    // Sort finishers ascending by time (ties stay grouped by track number)
+    // Sort finishers ascending by time, then timer placeHint, then track number
     const finishers = combined
       .filter((r) => r.time !== null)
-      .sort((a, b) => (a.time - b.time) || (a.track - b.track));
+      .sort((a, b) => {
+        if (Math.abs(a.time - b.time) > 1e-6) return a.time - b.time;
+        if (a.placeHint !== null && b.placeHint !== null && a.placeHint !== b.placeHint) {
+          return a.placeHint - b.placeHint;
+        }
+        return a.track - b.track;
+      });
 
-    // Standard competition ranking (1, 2, 2, 4 for ties)
+    // Standard competition ranking (1, 2, 2, 4 for exact ties)
     let currentPlace = 0;
     let prevTime = null;
     finishers.forEach((racer, idx) => {
@@ -166,6 +189,9 @@
 
       this.gateState = 'unknown'; // 'closed' | 'open' | 'unknown'
       this.raceState = 'idle';    // 'idle' | 'armed' | 'racing'
+      this.rgSent = false;
+      this.awaitingInitialGateCheck = false;
+      this.initialGateTimeoutId = null;
       this.activeLanes = [];
       this.pollTimerId = null;
       this.simTimeoutId = null;
@@ -257,6 +283,7 @@
 
     async disconnect() {
       this._stopGatePolling();
+      this._clearInitialGateTimeout();
       if (this.simTimeoutId) {
         clearTimeout(this.simTimeoutId);
         this.simTimeoutId = null;
@@ -338,16 +365,18 @@
     _handleIncomingLine(line) {
       this.onLog('rx', line);
 
-      // 1. Check for race result line (e.g. A=2.8415! B=2.9102" ...)
+      // 1. Check for race result line (e.g. 1=4.5383d 2=2.9203c 3=1.4607b 4=0.0000a)
       const parsed = parseChampResultLine(line);
       if (parsed && parsed.length > 0) {
         this._stopGatePolling();
+        this._clearInitialGateTimeout();
         this.raceState = 'idle';
+        this.rgSent = false;
         this.onRaceResults(parsed, line);
         return;
       }
 
-      // 2. Check for start switch response to 'rs' (0 = open / racing, 1 = closed / ready)
+      // 2. Check for start switch response to 'rs' (0 = open / inactive, 1 = closed / ready)
       if (line === '0' || line === '1') {
         const nextGateState = line === '1' ? 'closed' : 'open';
         const prevGateState = this.gateState;
@@ -355,11 +384,31 @@
         if (nextGateState !== prevGateState) {
           this.onGateStateChange(nextGateState);
         }
-        // If armed and gate just opened, transition into racing state!
+
+        // Handle initial gate switch check when arming:
+        // IMPORTANT: On BestTrack "The Champ", sending 'rs' AFTER 'rg' cancels 'rg'!
+        // So we ONLY poll 'rs' BEFORE sending 'rg'. Once gate opens (or is already open),
+        // we stop polling 'rs' and send 'rg' as the final command.
+        if (this.raceState === 'armed' && this.awaitingInitialGateCheck) {
+          this.awaitingInitialGateCheck = false;
+          this._clearInitialGateTimeout();
+          if (nextGateState === 'closed') {
+            this.onLog('sys', 'Start gate switch is closed (1) — waiting for gate drop before sending rg.');
+            this._startGatePolling();
+          } else {
+            this.onLog('sys', 'Start gate switch is open (0) — arming auto-results (rg) now. (Close start gate switch for full elapsed times.)');
+            this._sendRgOnce();
+          }
+          return;
+        }
+
+        // If armed with a closed start switch and the gate just opened (1 -> 0):
+        // Immediately stop polling 'rs', send 'rg' as the final command, and enter racing state!
         if (this.raceState === 'armed' && nextGateState === 'open') {
-          this.raceState = 'racing';
           this._stopGatePolling();
-          this.onLog('sys', 'Start gate opened — race in progress!');
+          this.raceState = 'racing';
+          this.onLog('sys', 'Start gate opened — sending rg and waiting for finish results!');
+          this._sendRgOnce();
           this.onRaceStarted();
         }
         return;
@@ -403,16 +452,23 @@
 
     /**
      * Prepare BestTrack "The Champ" for a new heat:
-     * Reset timer, unmask all lanes, mask empty lanes (if enabled), arm results (rg).
+     * Reset timer, unmask all lanes, mask empty lanes (if enabled),
+     * then either watch the closed start switch before sending rg, or send rg immediately.
+     *
+     * CRITICAL PROTOCOL RULE: Never send 'rs' (or any other command) AFTER 'rg' —
+     * on BestTrack "The Champ", a subsequent command cancels the pending 'rg' auto-result wait!
      */
     async armForRace(activeLanes, options = {}) {
       this._stopGatePolling();
+      this._clearInitialGateTimeout();
       if (this.simTimeoutId) {
         clearTimeout(this.simTimeoutId);
         this.simTimeoutId = null;
       }
 
       this.activeLanes = [...activeLanes];
+      this.rgSent = false;
+      this.awaitingInitialGateCheck = false;
       const trackCount = Number(options.trackCount) || 4;
       const autoMask = options.autoMaskEmptyLanes !== false;
       const pollGate = options.pollGateSwitch !== false;
@@ -436,17 +492,50 @@
         }
       }
 
-      // 4. Arm automatic result output on heat finish
-      await this.sendCommand('rg');
       this.raceState = 'armed';
 
+      // 4. Arm auto-results (rg) cleanly without ever colliding with 'rs' polling:
       if (this.mode === 'hardware' && pollGate) {
-        this._startGatePolling();
+        // Check start switch state ONCE before sending rg
+        this.awaitingInitialGateCheck = true;
+        await this.sendCommand('rs');
+        // Safety fallback: if timer doesn't reply to 'rs' within 600ms, arm 'rg' immediately
+        this.initialGateTimeoutId = setTimeout(() => {
+          this.initialGateTimeoutId = null;
+          if (this.raceState === 'armed' && this.awaitingInitialGateCheck) {
+            this.awaitingInitialGateCheck = false;
+            this.onLog('sys', 'No start switch response — arming auto-results (rg) directly.');
+            this._sendRgOnce();
+          }
+        }, 600);
+      } else {
+        await this._sendRgOnce();
+      }
+    }
+
+    async _sendRgOnce() {
+      if (this.rgSent || !this.isConnected) return;
+      this.rgSent = true;
+      try {
+        await this.sendCommand('rg');
+      } catch (err) {
+        this.rgSent = false;
+        this.onLog('err', `Could not send rg: ${err.message}`);
+      }
+    }
+
+    _clearInitialGateTimeout() {
+      if (this.initialGateTimeoutId) {
+        clearTimeout(this.initialGateTimeoutId);
+        this.initialGateTimeoutId = null;
       }
     }
 
     async forceFinish() {
       this._stopGatePolling();
+      this._clearInitialGateTimeout();
+      this.awaitingInitialGateCheck = false;
+      this.rgSent = false;
       if (this.mode === 'simulator') {
         if (this.simTimeoutId) {
           clearTimeout(this.simTimeoutId);
@@ -461,6 +550,9 @@
 
     async resetTimer() {
       this._stopGatePolling();
+      this._clearInitialGateTimeout();
+      this.awaitingInitialGateCheck = false;
+      this.rgSent = false;
       if (this.simTimeoutId) {
         clearTimeout(this.simTimeoutId);
         this.simTimeoutId = null;
@@ -560,7 +652,7 @@
     _startGatePolling() {
       this._stopGatePolling();
       this.pollTimerId = setInterval(async () => {
-        if (this.mode !== 'hardware' || this.raceState !== 'armed') {
+        if (this.mode !== 'hardware' || this.raceState !== 'armed' || this.rgSent) {
           this._stopGatePolling();
           return;
         }
@@ -569,7 +661,7 @@
         } catch (_) {
           this._stopGatePolling();
         }
-      }, 450);
+      }, 250);
     }
 
     _stopGatePolling() {
